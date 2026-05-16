@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+env/
+.python-version
+
+# Distribution / packaging
+*.egg-info/
+dist/
+build/
+
+# Embedding cache (generated, can be large)
+embeddings/embeddings_*.npy
+
+# HuggingFace model cache (if downloaded locally instead of ~/.cache)
+models/
+*.bin
+*.safetensors
+
+# Environment variables
+.env
+.env.*
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
