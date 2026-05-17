@@ -1,6 +1,14 @@
 # Architecture
 
-Gabo is built as a **modular monolith**: a single deployable Python application split into well-bounded modules with clean interfaces. This document describes the target structure, the rationale, and the conventions that keep th0e modules decoupled.
+Gabo is planned as a **modular monolith**: a single deployable Python application split into well-bounded modules with clean interfaces. This document describes the target structure, the rationale, the build order to get there, and the conventions that keep the modules decoupled.
+
+---
+
+## Current State
+
+Today the repo contains a single scripts-style folder under `embeddings/` (embedder, reducer, plotter, CLI orchestrator) plus an `examples.json` fixture. None of the other modules in the diagram below — `ingestion`, `clustering`, `store`, `api`, `scheduler` — exist yet, and the code is not packaged: there is no `pyproject.toml`, no `__init__.py`, and the CLI mutates `sys.path` to import its siblings.
+
+The gap between this document and the code is intentional: shape the destination on paper, then ship vertical slices toward it. See [Build Order](#build-order) for the sequencing.
 
 ---
 
@@ -19,12 +27,12 @@ The cost we accept: bottlenecks (most likely embedding) can't be scaled in isola
 
 ---
 
-## Module Breakdown
+## Target Module Breakdown
 
 ```
 gabo/
 ├── ingestion/      # fetch and parse RSS feeds
-├── embeddings/     # encode text → vectors  (exists today)
+├── embeddings/     # encode text → vectors  (partial today)
 ├── clustering/     # HDBSCAN + topic labels
 ├── store/          # vector DB client
 ├── api/            # FastAPI routes
@@ -40,7 +48,7 @@ Pulls RSS feeds, parses them into the canonical article shape (`{title, descript
 - Output: `list[Article]`
 
 ### `embeddings/`
-Encodes article text into dense vectors. Already exists with two pluggable backends behind the `EmbeddingModel` abstract base class.
+Encodes article text into dense vectors. Partial today: two pluggable backends behind the `EmbeddingModel` abstract base class are in place, but the folder also currently hosts dim-reduction (`reduce.py`), plotting (`plot.py`), and the CLI orchestrator (`run.py`). Those aren't embedding concerns and will move out: reduction and plotting belong in a sibling `visualization/` slice (or with the API), and `run.py` belongs at the top level. They live here for now because there is no other home yet — but the module's public surface, once trimmed, is just `encode(texts) -> np.ndarray`.
 - Libraries: `sentence-transformers`, `transformers`, `torch`
 - Output: `np.ndarray` of shape `(n_articles, embedding_dim)`
 
@@ -95,6 +103,19 @@ These rules are what make future microservice extraction cheap.
 | API | `FastAPI` | Native async, type hints, OpenAPI for free |
 | Frontend | `Next.js` (separate repo) | Talks to FastAPI; not part of the monolith |
 | Containerization | Docker Compose | Backend + Postgres in one compose file |
+| Packaging | `pyproject.toml` + `gabo/` package | One install path, console scripts, dev-deps extras |
+
+---
+
+## Packaging and Shared Types
+
+Two foundational pieces need to land before any new module ships:
+
+1. **Package layout.** Convert the loose `embeddings/` scripts into a proper Python package: `gabo/embeddings/__init__.py`, a top-level `pyproject.toml`, and a `gabo` console script defined under `[project.scripts]`. This removes the current `sys.path` mutation in `run.py` and gives every module a single, stable import path. Without it, the "no cross-module imports of internals" rule below is unenforceable — there are no module boundaries to violate.
+
+2. **Shared types.** Promote the article shape into `gabo/types.py` as an `Article` dataclass (`title`, `description`, optional `source`, `date`, `url`). The current `list[dict]` plumbing breaks loudly on missing keys and will get worse the moment `ingestion/` emits more fields. Every later module (`store`, `clustering`, `api`) reads or writes `Article`, so a typed shape is cheaper to introduce now than to retrofit.
+
+These are prerequisites for the [Build Order](#build-order) below, not parallel tracks.
 
 ---
 
@@ -128,7 +149,7 @@ gabo/
 │       └── jobs.py
 ├── run.py                      # orchestrator entry point
 ├── examples.json
-├── requirements.txt
+├── pyproject.toml              # package metadata, deps, [project.scripts]
 ├── docker-compose.yml
 └── docs/
     └── architecture.md
@@ -152,6 +173,21 @@ services:
     image: ankane/pgvector
     volumes: [pgdata:/var/lib/postgresql/data]
 ```
+
+---
+
+## Build Order
+
+Six modules from one is a big jump. Slices ship in this order to avoid the doc drifting further ahead of the code:
+
+1. **Packaging + types.** `pyproject.toml`, `gabo/` package, `gabo/types.py` with `Article`. No new behavior — pure structural prep, but every later step assumes it.
+2. **`ingestion/`.** Replace static `examples.json` with `feedparser`-backed RSS fetching. Emits `list[Article]`. Smallest module that proves the boundary rules work end-to-end.
+3. **`store/`.** Postgres + `pgvector` via Docker Compose. `upsert(articles, vectors)` + `search(vector, k)`. First slice with persistent state — also where the modular monolith starts paying for itself, because there is finally something worth keeping between runs.
+4. **`api/`.** FastAPI exposing `/feed`, `/search`. Read-only over the store. Cheap once the store exists; pointless before.
+5. **`clustering/`.** HDBSCAN + label generation, writing cluster metadata back to the store. Becomes interesting once there are enough persisted articles to cluster meaningfully.
+6. **`scheduler/`.** APScheduler cron jobs for ingestion and re-clustering. Last because it only buys value once the rest of the pipeline is stable enough to leave running unattended.
+
+Clustering, API, and scheduler all come after the store — there is nothing meaningful to serve, cluster, or schedule until articles live in pgvector. Resisting the urge to build the API first is the main discipline this order enforces.
 
 ---
 

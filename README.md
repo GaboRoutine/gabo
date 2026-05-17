@@ -108,7 +108,11 @@ Only `title` and `description` are required. The pipeline concatenates them as `
 
 ## Architecture
 
-Gabo is built as a **modular monolith** — a single deployable Python application split into bounded modules (`ingestion`, `embeddings`, `clustering`, `store`, `api`, `scheduler`). See [`docs/architecture.md`](docs/architecture.md) for the full target structure, module boundaries, and deployment plan.
+Gabo's **target** architecture is a modular monolith — a single deployable Python application split into bounded modules (`ingestion`, `embeddings`, `clustering`, `store`, `api`, `scheduler`).
+
+**Today, only the embeddings slice exists**, and even that folder bundles concerns that will move out: dim reduction, plotting, and the CLI entry point currently live alongside the embedders because there is no other home yet. The code is also not packaged — there's no `pyproject.toml` and no `__init__.py`, so module boundaries are convention rather than enforcement.
+
+The full target structure, build order (packaging → ingestion → store → api → clustering → scheduler), module boundary rules, and deployment plan are documented in [`docs/architecture.md`](docs/architecture.md).
 
 **Key design choices currently in the code:**
 
