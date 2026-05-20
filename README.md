@@ -25,12 +25,13 @@ JSON articles → Embed (sentence_transformers or hf) → Reduce (t-SNE / UMAP) 
 
 ```
 gabo/
-├── embeddings/
-│   ├── run.py          # CLI orchestrator
-│   ├── embedder.py     # Embedding backends (SentenceTransformer + HF)
-│   ├── reduce.py       # t-SNE and UMAP reducers
-│   └── plot.py         # Plotly scatter renderer
-├── examples.json       # Sample RSS article data
+├── gabo/                   # the modular monolith package
+│   └── embeddings/
+│       ├── cli.py          # CLI orchestrator
+│       ├── embedder.py     # Embedding backends (SentenceTransformer + HF)
+│       ├── reduce.py       # t-SNE and UMAP reducers
+│       └── plot.py         # Plotly scatter renderer
+├── examples.json           # Sample RSS article data
 └── requirements.txt
 ```
 
@@ -56,13 +57,13 @@ echo "HF_TOKEN=your_token_here" > .env
 **Quickstart** — UMAP with the default model:
 
 ```bash
-python embeddings/run.py --data examples.json
+python -m gabo.embeddings.cli --data examples.json
 ```
 
 **Switch to t-SNE:**
 
 ```bash
-python embeddings/run.py \
+python -m gabo.embeddings.cli \
   --data examples.json \
   --reducer tsne \
   --perplexity 20
@@ -71,14 +72,14 @@ python embeddings/run.py \
 **Use the raw HuggingFace backend with embedding cache:**
 
 ```bash
-python embeddings/run.py \
+python -m gabo.embeddings.cli \
   --data examples.json \
   --backend hf \
   --model sentence-transformers/all-mpnet-base-v2 \
   --cache
 ```
 
-With `--cache`, embeddings are saved next to the script as `embeddings_<model>.npy` and loaded on subsequent runs, skipping re-encoding entirely.
+With `--cache`, embeddings are saved next to the module as `embeddings_<model>.npy` and loaded on subsequent runs, skipping re-encoding entirely.
 
 ## CLI Reference
 
@@ -106,9 +107,17 @@ With `--cache`, embeddings are saved next to the script as `embeddings_<model>.n
 
 Only `title` and `description` are required. The pipeline concatenates them as `"title. description"` before encoding.
 
+## Frontend
+
+The user-facing UI lives in a separate repo: [**fluxio**](../fluxio) — a static, passive client that renders feeds, article details, and daily digests produced by the Gabo backend. It's a single `index.html` with React-via-CDN; no build step. See the [`fluxio` README](../fluxio/README.md) for the design system, data shape, and the architectural reasoning for keeping it static. The contract between the two repos is the JSON `Article` shape defined in [`gabo/types.py`](gabo/types.py).
+
 ## Architecture
 
-Gabo is built as a **modular monolith** — a single deployable Python application split into bounded modules (`ingestion`, `embeddings`, `clustering`, `store`, `api`, `scheduler`). See [`docs/architecture.md`](docs/architecture.md) for the full target structure, module boundaries, and deployment plan.
+Gabo's **target** architecture is a modular monolith — a single deployable Python application split into bounded modules (`ingestion`, `embeddings`, `clustering`, `store`, `api`, `scheduler`).
+
+**Today, only the embeddings slice is implemented**, and even that module bundles concerns that will move out: dim reduction, plotting, and the CLI entry point currently live alongside the embedders (`gabo/embeddings/`) because there is no other home yet. The code is now packaged — `pyproject.toml` plus `__init__.py` in every module — so `import gabo.<module>` is the single stable import path and the boundary rules below are enforceable.
+
+The full target structure, build order (packaging → ingestion → store → api → clustering → scheduler), module boundary rules, and deployment plan are documented in [`docs/architecture.md`](docs/architecture.md).
 
 **Key design choices currently in the code:**
 
@@ -141,7 +150,7 @@ Automation skills used while developing Gabo (code review, PR creation, doc upda
 
 This keeps the Gabo repo focused on the project itself and avoids vendor lock-in to any one AI tool.
 
-> Skills repo: _to be linked once published._
+> Skills repo: [`gabo-skills`](../gabo-skills) — one canonical markdown source, install script emits Claude Code / Cursor / Copilot / Windsurf / Codex formats. Also registers Anthropic's [`engineering`](https://github.com/anthropics/knowledge-work-plugins) plugin into the project's Claude Code settings.
 
 ## License
 

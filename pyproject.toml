@@ -1,0 +1,13 @@
+[project]
+name = "gabo"
+version = "0.0.1"
+description = "Personal agentic RSS intelligence feed — modular monolith."
+requires-python = ">=3.11"
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["gabo*"]
