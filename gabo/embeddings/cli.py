@@ -2,7 +2,6 @@ import argparse
 import json
 import os
 import re
-import sys
 
 import numpy as np
 from dotenv import load_dotenv
@@ -69,19 +68,17 @@ def main() -> None:
     args = parse_args()
     hf_login()
 
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    sys.path.insert(0, script_dir)
-
-    from embedder import load_embedder
-    from reduce import tsne_reduce, umap_reduce
-    from plot import scatter
+    from gabo.embeddings.embedder import load_embedder
+    from gabo.embeddings.reduce import tsne_reduce, umap_reduce
+    from gabo.embeddings.plot import scatter
 
     articles = load_articles(args.data)
     texts = build_texts(articles)
     print(f"Loaded {len(articles)} articles from {args.data}")
 
     if args.cache:
-        cache_path = get_cache_path(args.model, script_dir)
+        cache_dir = os.path.dirname(os.path.abspath(__file__))
+        cache_path = get_cache_path(args.model, cache_dir)
         if os.path.exists(cache_path):
             print(f"[cache] Loading embeddings from {cache_path}")
             embeddings = np.load(cache_path)
